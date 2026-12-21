@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="TOKEN_VALUE"><title>Video Markdown · Studio</title>
+<link rel="stylesheet" href="/style.css">
+<header>
+  <strong><svg viewBox="0 0 34 30" width="32" fill="none" aria-hidden="true"><path d="M2 4l10 21L22 4M14 4l10 21 9-21" stroke="currentColor" stroke-width="4"/></svg>VideoMD</strong>
+  <span id="name"></span><span id="saveState"></span>
+  <nav><button id="open">打开</button><button id="history">历史</button><button id="save">保存</button><button id="export" class="primary">导出视频 ↗</button></nav>
+</header>
+<main>
+<section id="source">
+  <div class="bar"><b>源文件</b><small>MARKDOWN</small><span></span><button id="insert">＋ 镜头</button><button id="asset">导入素材</button></div>
+  <div class="edit"><pre id="nums"></pre><textarea id="doc" wrap="off" spellcheck="false" aria-label="视频源代码"></textarea></div>
+  <div class="bar bottom"><button id="draft">文本转分镜</button><button id="agent">✦ AI 修改</button><span></span><button id="help">语法</button><button id="download">↓ MD</button></div>
+</section>
+<section id="preview">
+  <div class="bar"><b id="shot">预览</b><span></span><small id="meta"></small><button id="editShot">编辑镜头</button></div>
+  <div class="stage"><img id="view" alt="当前镜头"><video id="movie" controls hidden playsinline></video></div>
+  <div class="controls"><button id="play" class="primary">▶ 试播</button><output id="time"></output><input aria-label="时间线位置" type="range" id="seek" min="0" value="0"><button id="back" hidden>返回编辑</button></div>
+</section>
+</main>
+<section id="timeline">
+  <div class="bar"><b>时间线</b><small id="stats"></small><span></span><a id="spec" href="#">↓ VideoSpec</a></div>
+  <div id="track"></div>
+</section>
+<footer><span id="notice" role="status">载入工程…</span><progress hidden id="progress" max="1"></progress><button id="cancel" hidden>取消</button><div id="links"></div></footer>
+<input id="picker" type="file" accept=".md,.txt" hidden><input id="media" type="file" hidden>
+<dialog id="modal"><form method="dialog"><button aria-label="关闭" class="close">×</button></form><h2 id="heading"></h2><div id="content"></div></dialog>
+<script src="/studio.js"></script>
+</html>

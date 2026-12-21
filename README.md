@@ -1,79 +1,89 @@
-# 一个文本转视频的工具
+# Text2Video 3.0 · Video Markdown
 
-这个工具可以将一段文本转换为视频，并保存到指定的本地，初衷是想实现小说的可视化阅读功能。
+一份可以读、可以运行、可以提交到 Git 的视频源文件。改一句字幕，保留其余镜头。你可以用文本编辑器、Python 或 AI 来改同一份作品。
 
-效果图如下：
+![用 2023 年的示例原文渲染的骑车短片，加速预览](docs/ride.webp)
 
-<img src="https://github.com/bravekingzhang/text2viedo/blob/main/demos/4301686560452_.pic.jpg" alt="效果图" style="width: 100%;" />
+[上学路上的彩虹](examples/ride.video.md) · [技术讲解](examples/code.video.md) · [用 Python 写片](examples/program.py) · [语法与接口](docs/guide.md)
 
-## 实现原理
+## 五分钟跑通第一个工程
 
-- 将文本进行分段，现在没有想到好的办法，就是通过标点符号句号分段，分成一个个的句子
-- 通过句子生成图片，生成声音，图片开源的有很多，本方案采用 stable-diffusion，语言转文字使用 edge-tts
-- **通过大模型生成midjourney类的提示词，然后通过huggingface的模型生成图片**。
-- 在通过 opencv 将图片合并为视频，目前输出 mp4 格式的视频，句子作为字母贴到视频内容的底部区域。
-- 音频是一个有时间概念的东西，恰好可以通过音频控制一张画面的播放时长
-- 在通过 ffmpeg 将音频合并到原始视频中。
+需要 Python 3.10+、FFmpeg（含 libx264、AAC、ffprobe）和中文字体。macOS 可用 `brew install ffmpeg`，Debian / Ubuntu 可用 `sudo apt install ffmpeg fonts-noto-cjk python3-venv`。自定义字体可通过 `VIDEOMD_FONT` 指定 TTF 或 OTF 的绝对路径。
 
-最终，一个有画面，有字幕，有声音的视频就出现了，咱们实现了一个 `文本转视频`。
-
-## Docker 一键启动
-
-```shell
-docker-compose up --build
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+videomd studio movie.video.md
 ```
 
-## 本地开发
+访问 [127.0.0.1:5001](http://127.0.0.1:5001)。第一次启动会创建骑车示例。点击时间线定位源码，拖动进度条看单帧，点击试播生成 360p 视频。导出会生成 MP4、SRT 和渲染报告。工作台在本机运行，两个示例无需模型、GPU 或 API Key。
 
-开发时，需要安装的环境是 `macOS` `python 3.10.12`，其他环境可能存在兼容性问题，需要安装 ffmpeg
+在 Windows PowerShell 中用 `.venv\Scripts\Activate.ps1` 激活环境。也可直接安装 `pip install -r requirements.txt` 后执行 `python app.py`，所有 `videomd` 命令均可写成 `python -m videomd`。
 
-```shell
-ffmpeg -version
-ffmpeg version 6.0 Copyright (c) 2000-2023 the FFmpeg developers
-built with Apple clang version 14.0.3 (clang-1403.0.22.14.1)
+## 从一份文本开始
+
+将以下内容保存为 `hello.video.md`。
+
+```markdown
+# 下雨以后
+@aspect 16:9
+@music dawn
+
+## 上学 {#bike}
+@duration 4s
+@visual ride
+@motion close
+
+> 我骑着自行车去学校。
+
+## 天晴 {#sky}
+@duration 4s
+@visual ride
+@motion rainbow
+
+> 拐过弯，天边挂着一道彩虹。
 ```
 
-pip install -r requirements.txt
-
-## 支持生成绘图提示词来提高绘图质量
-
-需要配置 openai 的 api key，支持代理
-
-```shell
-OPEN_AI_API_KEY="your open ai api key"
-OPEN_AI_BASE_URL="https://api.moonshot.cn/v1" # for moonshot demo
+```bash
+videomd check hello.video.md
+videomd compile hello.video.md > film.json
+videomd render hello.video.md -o hello.mp4
 ```
 
-## 生成 huggingface api key
+把第二个镜头改成 6 秒，重新执行最后一行。打开 `hello.render.json`，在 `reused` 中会看到 `bike`。镜头复用只针对画面，声音和最终封装会重新计算。
 
-token 申请地址：https://huggingface.co/settings/tokens
+## 三种创作方式
 
-因为，该项目中使用了 huggingface 上的开源文生图模型生成图片，中文生成图片效果不大好，因此，本项目对中文进行了翻译，感谢有道，直接使用有道翻译，比较方便。翻译后，生成图的质量有一定的提高。
+| 用途 | 命令 |
+| --- | --- |
+| 纯文本快速分段 | `videomd draft story.txt > story.video.md` |
+| 编写动态图表 | `python examples/program.py > chart.video.md` |
+| 让模型先给出修改建议 | `videomd ai movie.video.md "把 bike 延长到 6 秒"` |
+| 将 JSON 重新生成 Markdown | `videomd format film.json > roundtrip.video.md` |
+| 按镜头 ID 应用修改 | `videomd patch movie.video.md changes.json --apply` |
+| 连接 Coding Agent | `pip install -e '.[agent]'` 后启动 `videomd mcp` |
+| 桌面窗口（可选） | `pip install -e '.[desktop]'` 后启动 `videomd studio movie.video.md --desktop` |
 
-token 可以写入到 .env 文件里面
-`API_TOKEN="your huggingface api token"`
+模型只在显式操作时调用。配音、生成图片和自然语言修改需要另行配置，详见[使用手册](docs/guide.md)。默认的 `draft` 为本地分段和标题卡，示例中的骑车动画是手写的程序化场景。
 
-### 如果使用的 pollinations-ai ，则不填写 token 也可以，这个模型是使用的 ChatGPT 的 Dalle-2 模型。
+## Docker
 
-## 安装 ffmpeg
-
-因为视频合成声音需要
-
-## 开始使用
-
-```python
-python3.10 app.py
-http://127.0.0.1:5001/
+```bash
+mkdir -p workspace
+VIDEOMD_UID=$(id -u) VIDEOMD_GID=$(id -g) docker compose up --build
 ```
 
-## 赞助
+工程写入宿主机的 `workspace/`，仅发布到本机 5001 端口。默认镜像只包含离线功能。工作台面向本机单用户，没有公网账户和访问控制，请勿暴露公网。
 
-随意打赏，请备注 github 名
-<img width="200" alt="image" src="https://github.com/bravekingzhang/react-ai-chat/assets/4476322/7c457992-a0bc-49a3-9bd6-f23b5f1a595e">
+## 迁移与开发
 
-关注作者微信公众号，**老码沉思录**，与作者交流。
-<img width="200" alt="image" src="https://raw.githubusercontent.com/bravekingzhang/pic_go/master/2024/03/29/1711677809867-40f26109-8ac4-45de-b8b2-cbf78ad09cff.png">
+v3 改用 Markdown 工程和分镜时间线，原 Flask `/convert` 接口没有迁移到新服务。历史代码和样片保留在仓库中。原入口为 [legacy_app.py](legacy_app.py)，依赖见 [requirements-legacy.txt](requirements-legacy.txt)，旧接口与模型的可用性未保证。[旧版说明](docs/legacy.md)仅作存档。
 
-## License: MIT
+```bash
+python -m unittest discover -s tests -v
+```
 
-本项目采用 MIT 许可证授权。
+当前支持按镜头切换、内置动态图形、本地图片和视频、单镜头配音、全片配乐。没有内置通用文生视频模型、自动角色一致性、云渲染或模板交易。欢迎基于可复现的最小 Markdown 工程提交问题。
+
+MIT · [License](LICENSE)

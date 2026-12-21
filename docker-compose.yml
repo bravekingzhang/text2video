@@ -1,12 +1,8 @@
-version: '3'
 services:
-  app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        API_TOKEN: "your_api_token"
-        OPEN_AI_API_KEY: "your_open_ai_api_key"
-        OPEN_AI_BASE_URL: "https://api.moonshot.cn/v1"
+  studio:
+    build: .
+    user: "${VIDEOMD_UID:-1000}:${VIDEOMD_GID:-1000}"
     ports:
-      - "5001:5001"
+      - "127.0.0.1:5001:5001"
+    volumes:
+      - ./workspace:/work

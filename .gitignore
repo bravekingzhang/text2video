@@ -1,1 +1,13 @@
 .local.env
+
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.videomd/
+*.egg-info/
+build/
+dist/
+movie.video.md
+exports/
+workspace/
