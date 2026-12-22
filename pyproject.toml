@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "text2video-videomd"
-version = "3.0.0"
+version = "3.1.0"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.26,<3", "Pillow>=10.4,<14", "pydantic>=2.8,<3"]
 description = "Compile editable video markdown into local MP4 films"

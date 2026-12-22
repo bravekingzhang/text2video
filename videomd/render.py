@@ -55,6 +55,16 @@ def dimensions(film, height):
     return {"16:9": (long,height), "9:16": (height,long), "1:1": (height,height)}[film.aspect]
 
 
+def export_dimensions(film, height):
+    if type(height) is not int or height not in (360, 480, 720, 1080):
+        raise ValueError("请使用 360、480、720 或 1080")
+    return dimensions(film, height)
+
+
+def visual_content(shot):
+    return shot.model_dump(exclude={"audio", "voice"})
+
+
 def still(path):
     with Image.open(path, formats=["JPEG","PNG","WEBP"]) as im:
         if im.width * im.height > 40000000:
@@ -137,11 +147,11 @@ def theme(start, count, total):
     return out*np.clip((total-start-np.arange(count))/(RATE*1.15),0,1)
 
 
-def audio(path, samples, loop=False, offset=0):
+def audio(path, samples, loop=False, offset=0, *, timeout=300):
     args = FF + (["-stream_loop","-1"] if loop else []) + media_args(path)
     if offset:
         args += ["-ss", str(offset/RATE)]
-    raw = run(args+["-vn","-ac","1","-ar",str(RATE),"-t",str(samples/RATE),"-f","f32le","-"])
+    raw = run(args+["-vn","-ac","1","-ar",str(RATE),"-t",str(samples/RATE),"-f","f32le","-"], timeout=timeout)
     return np.frombuffer(raw, dtype="<f4")
 
 
@@ -156,6 +166,10 @@ def speech(shot, temp, allow_tts):
 def stamp(sample):
     ms = round(sample * 1000/RATE)
     return f"{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}"
+
+
+def narration_overflows(length, samples, fps):
+    return length > samples + RATE//fps
 
 
 def mix(film, root, temp, allow_tts, cancelled):
@@ -177,7 +191,7 @@ def mix(film, root, temp, allow_tts, cancelled):
             if shot.voice or shot.audio:
                 source = speech(shot,temp,allow_tts) if shot.voice else asset(root,shot.audio)
                 voice = audio(source,count+RATE//10)
-                if len(voice)>count+RATE//film.fps:
+                if narration_overflows(len(voice), count, film.fps):
                     raise ValueError(f"{shot.id} 的配音超过镜头长度，请增加 @duration")
                 track[:len(voice)] *= .38
                 track[:len(voice)] += voice[:count]
@@ -195,14 +209,15 @@ def probe(path):
 
 
 def render(film: Film, root: Path, output: Path, *, height=720, allow_tts=False,
-           progress=lambda *args: None, cancelled=lambda: False, cache=None):
-    if height not in (360,480,720,1080):
-        raise ValueError("请使用 360、480、720 或 1080")
+           progress=lambda *args: None, cancelled=lambda: False, cache=None, locations=None):
+    from .preflight import inspect_film, require_clean
+
+    size = export_dimensions(film, height)
     if output.suffix.lower() != ".mp4":
         raise ValueError("请指定 .mp4 文件")
-    if not allow_tts and any(s.voice for s in film.shots):
-        raise ValueError("在线语音需显式授权 --allow-tts")
-    size = dimensions(film,height)
+    progress(0, len(film.shots)+1, "导出预检")
+    require_clean(inspect_film(film, root, height=height, allow_tts=allow_tts,
+                               locations=locations, cancelled=cancelled))
     cache = (cache or root / ".videomd" / "clips").resolve()
     cache.mkdir(parents=True, exist_ok=True)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -216,7 +231,7 @@ def render(film: Film, root: Path, output: Path, *, height=720, allow_tts=False,
         for i,(shot,slot) in enumerate(zip(film.shots,film.timeline())):
             if cancelled():
                 raise InterruptedError("已取消")
-            visual = shot.model_dump(exclude={"audio","voice"})
+            visual = visual_content(shot)
             if shot.source:
                 visual["source"] = file_hash(asset(root,shot.source))
             key = revision(json.dumps([visual,salt],sort_keys=True))

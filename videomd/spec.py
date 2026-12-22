@@ -80,7 +80,7 @@ def revision(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def parse(text):
+def parse(text, *, locations=None):
     if len(text.encode()) > 512000:
         raise ValueError("文档超过 500 KB")
     opts, shots, starts = {}, [], []
@@ -102,6 +102,8 @@ def parse(text):
         if line.startswith('```'):
             if current is None:
                 raise ValueError(error + "代码块应放在镜头内")
+            if not fenced and locations is not None:
+                locations.setdefault(current["id"], {}).setdefault("body", i)
             fenced = not fenced
         elif fenced:
             body.append(raw)
@@ -116,6 +118,8 @@ def parse(text):
             finish()
             starts.append(i)
             current = dict(id=match[2], title=match[1])
+            if locations is not None:
+                locations[current["id"]] = {"shot": i}
             body, captions = [], []
         elif line.startswith("@"):
             key, _, value = line[1:].partition(" ")
@@ -133,10 +137,14 @@ def parse(text):
             except ValueError:
                 raise ValueError(error + "数字格式错误") from None
             target[key] = value
+            if locations is not None:
+                locations.setdefault(current["id"] if current else "", {})[key] = i
         elif current is None or line.startswith("# "):
             raise ValueError(error + "需要 # 片名 或 ## 镜头名 {#id}")
         elif line.startswith(">"):
             captions.append(line[1:].strip())
+            if locations is not None:
+                locations[current["id"]].setdefault("caption", i)
         else:
             body.append(raw.rstrip())
     if fenced:

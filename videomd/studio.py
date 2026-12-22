@@ -12,7 +12,8 @@ from pathlib import Path
 
 from . import author, draft, revision
 from .render import dimensions, preview, render
-from .spec import compile_md, describe, patch
+from .spec import compile_md, describe, parse
+from .preflight import preflight
 
 STATIC = Path(__file__).parent/"static"
 SUFFIXES = {".mp3",".mp4",".webm",".mov",".jpg",".jpeg",".png",".webp",".wav",".flac",".aac",".m4a"}
@@ -36,8 +37,9 @@ class Project:
         self.exports = self.root/"exports"
 
     def start(self,text,height,tts):
-        film = compile_md(text)
-        if height not in (360,480,720,1080):
+        locations = {}
+        film, _ = parse(text, locations=locations)
+        if type(height) is not int or height not in (360,480,720,1080):
             raise ValueError("无效分辨率")
         with self.lock:
             if self.status.get("running"):
@@ -52,7 +54,8 @@ class Project:
         def worker():
             try:
                 report = render(film,self.root,self.exports/(uid+".mp4"),height=height,
-                                allow_tts=tts,progress=progress,cancelled=self.cancel.is_set)
+                                allow_tts=tts,progress=progress,cancelled=self.cancel.is_set,
+                                locations=locations)
                 self.status.update(report=report)
             except Exception as e:
                 self.status.update(error=str(e))
@@ -70,6 +73,8 @@ class Project:
                         ai=bool(os.getenv("VIDEOMD_MODEL")),image=bool(os.getenv("VIDEOMD_IMAGE_MODEL")))
         if route=="compile":
             return describe(text)
+        if route=="check":
+            return preflight(text,self.root,height=req["height"],allow_tts=req.get("tts") is True)
         if route=="save":
             with self.lock:
                 return dict(base=author.save(self.path,text,req["base"]))
@@ -80,8 +85,7 @@ class Project:
             old = (self.history/(req["base"]+".md")).read_text(encoding="utf-8")
             return dict(text=old,diff=author.diff(text,old))
         if route=="patch":
-            new = patch(text,req["edit"])
-            return dict(text=new,diff=author.diff(text,new))
+            return author.review_edit(text,req["edit"])
         if route=="draft":
             return dict(text=author.storyboard(text) if req.get("ai") else draft(text))
         if route=="ai":

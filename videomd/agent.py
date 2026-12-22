@@ -1,7 +1,7 @@
 """Pure MCP tools: no shell, no file access or API credentials."""
 from typing import Any
-from . import draft, patch
-from .author import diff
+from . import draft
+from .author import review_edit
 from .spec import Edit, Film, describe
 
 
@@ -26,8 +26,9 @@ def serve():
 
     @mcp.tool()
     def video_patch(markdown: str, edit: dict) -> dict[str, Any]:
-        """Return updated source and a unified diff for human review."""
-        new = patch(markdown,edit)
-        return dict(markdown=new,diff=diff(markdown,new),result=describe(new))
+        """Return the updated source, unified diff and estimated clip impact for human review."""
+        proposal = review_edit(markdown,edit)
+        return dict(markdown=proposal["text"],diff=proposal["diff"],impact=proposal["impact"],
+                    result=describe(proposal["text"]))
 
     mcp.run(transport="stdio")

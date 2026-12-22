@@ -11,12 +11,35 @@ import urllib.request
 from pathlib import Path
 
 from PIL import Image
+from .render import visual_content
 from .spec import Edit, Film, compile_md, describe, patch, revision, to_markdown
 
 
 def diff(a, b):
     return "".join(difflib.unified_diff(a.splitlines(True), b.splitlines(True),
                                        fromfile="before.video.md", tofile="after.video.md"))
+
+
+def impact(before, after):
+    """Text-only prediction for fixed export settings and unchanged local assets."""
+    old, new = compile_md(before), compile_md(after)
+    by_id = {s.id: s for s in old.shots}
+    rerender, reusable, audio_changed = [], [], []
+    same_format = (old.aspect, old.fps) == (new.aspect, new.fps)
+    for shot in new.shots:
+        prior = by_id.get(shot.id)
+        if prior and same_format and visual_content(prior) == visual_content(shot):
+            reusable.append(shot.id)
+        else:
+            rerender.append(shot.id)
+        if not prior or (prior.audio, prior.voice) != (shot.audio, shot.voice):
+            audio_changed.append(shot.id)
+    return dict(rerender=rerender, reusable=reusable, audio_changed=audio_changed)
+
+
+def review_edit(text, edit):
+    new = patch(text, edit)
+    return dict(edit=edit, text=new, diff=diff(text, new), impact=impact(text, new))
 
 
 def save(path: Path, text: str, base: str):
@@ -82,8 +105,7 @@ def propose(text, instruction):
     edit = Edit(base=info["revision"],changes=raw["changes"])
     if any(c.field in {"source","audio","voice"} for c in edit.changes):
         raise ValueError("AI 不能引入素材或在线配音，请手工添加")
-    new = patch(text, edit.model_dump())
-    return dict(edit=edit.model_dump(), text=new, diff=diff(text,new))
+    return review_edit(text, edit.model_dump())
 
 
 def storyboard(text):

@@ -59,6 +59,12 @@ videomd patch movie.video.md changes.json --apply
 
 修改后的镜头将规范化输出，未涉及的镜头保留原文。补丁只允许更新已存在的字段，不接受代码或路径操作。若文本已变化，旧补丁会被拒绝。需要增加、重排或删除镜头时，直接修改源文件或调整 JSON 后用 `videomd format` 转回 Markdown。单用户工作台会检查版本，多个独立进程并发写同一文件仍应避免。
 
+### 导出前检查
+
+`videomd check movie.video.md --height 720` 在本地检查导出条件。JSON 报告包含 `valid`、`revision`、`size` 和 `issues`；每条问题有严重级别、镜头 ID（若适用）及源行号（若适用）。导出阻塞项返回非零退出码。只编译文档、不读素材时，继续使用 `videomd compile`。
+
+预检发现字幕超过三行、代码镜头超过十二行、素材缺失或无法初步解码，以及本地配音超过帧对齐后的镜头长度。视频只抽查首帧，不保证长视频后段无坏帧。预检不会联网；`--allow-tts` 仅检查在线配音的本地依赖，时长要等渲染时合成后才能核对。CLI 和工作台渲染都会在绘制镜头前执行预检。
+
 ### 模型接入
 
 自然语言修改与智能分镜使用兼容 `/chat/completions` 的服务。显式选择在线功能时会发送工程内容或原文，可能产生费用。密钥从进程环境读取，不要写进工程或提交到 Git。示例以本地兼容接口为例，模型名替换为本机已部署的模型。
@@ -68,10 +74,12 @@ export VIDEOMD_BASE_URL=http://127.0.0.1:11434/v1
 export VIDEOMD_MODEL=your-chat-model
 # 需要鉴权时在环境里设置 VIDEOMD_API_KEY
 videomd draft article.txt --ai > draft.video.md
-videomd ai movie.video.md "把 bike 的字幕改为 我骑车去上学"
+videomd ai movie.video.md "把 bike 的字幕改为 我骑车去上学" --save-patch changes.json
+# 审核 JSON 输出里的 diff 和 impact 后，再应用同一份补丁：
+videomd patch movie.video.md changes.json --apply
 ```
 
-`ai` 默认只打印差异，加 `--apply` 会重新请求模型并应用，因此需要先审核同一份结果时请用工作台或保存 JSON 补丁后调用 patch。模型必须返回有效 JSON，否则拒绝修改。若服务支持 `/images/generations` 和 `response_format=b64_json`，设置 `VIDEOMD_IMAGE_MODEL` 后可用 `videomd image movie.video.md bike "雨后的乡道"`。这会请求一张图片并保存到 assets，即使不加 --apply 也会发起计费请求。
+`ai` 返回补丁、文本差异和预计镜头影响，不直接改源文件。3.1 移除了 `ai --apply`，避免第二次模型调用产生未经审核的新内容。已有同名补丁不会被覆盖。工作台也可并排比较修改前后的镜头中间帧。复用预测以导出设置、素材和渲染环境不变为前提；实际结果以渲染报告为准。模型必须返回有效 JSON，否则拒绝修改。若服务支持 `/images/generations` 和 `response_format=b64_json`，设置 `VIDEOMD_IMAGE_MODEL` 后可用 `videomd image movie.video.md bike "雨后的乡道"`。这会请求一张图片并保存到 assets，即使不加 --apply 也会发起计费请求。
 
 `pip install -e '.[speech]'` 安装 Edge TTS。每个需要语音的镜头添加 `@voice zh-CN-XiaoyiNeural` 和一行引用文本，然后执行 `videomd render movie.video.md -o film.mp4 --allow-tts`。渲染含在线语音的镜头会再次请求配音，若要固定音色和音频请使用本地文件。工作台的试播不授权联网，请改用导出并勾选授权项。
 
@@ -83,7 +91,7 @@ videomd ai movie.video.md "把 bike 的字幕改为 我骑车去上学"
 {"mcpServers":{"videomd":{"command":"/path/to/.venv/bin/videomd","args":["mcp"]}}}
 ```
 
-先调用 video_schema 了解字段，再用 video_draft 生成初稿或将已有文本传给 video_compile，读取镜头 ID 和 revision。用 video_patch 返回修改后的 Markdown 与 diff。MCP 工具只处理调用方提供的文本，不读取任意文件或执行命令。审核后，由客户端保存 Markdown，再使用 CLI 渲染。
+先调用 video_schema 了解字段，再用 video_draft 生成初稿或将已有文本传给 video_compile，读取镜头 ID 和 revision。用 video_patch 返回修改后的 Markdown、diff 与预计镜头影响。MCP 工具只处理调用方提供的文本，不读取任意文件或执行命令。审核后，由客户端保存 Markdown，再使用 CLI 渲染。
 
 ### Python 扩展
 

@@ -1,4 +1,4 @@
-# Text2Video 3.0 · Video Markdown
+# Text2Video 3.1 · Video Markdown
 
 一份可以读、可以运行、可以提交到 Git 的视频源文件。改一句字幕，保留其余镜头。你可以用文本编辑器、Python 或 AI 来改同一份作品。
 
@@ -17,7 +17,7 @@ python -m pip install -e .
 videomd studio movie.video.md
 ```
 
-访问 [127.0.0.1:5001](http://127.0.0.1:5001)。第一次启动会创建骑车示例。点击时间线定位源码，拖动进度条看单帧，点击试播生成 360p 视频。导出会生成 MP4、SRT 和渲染报告。工作台在本机运行，两个示例无需模型、GPU 或 API Key。
+访问 [127.0.0.1:5001](http://127.0.0.1:5001)。第一次启动会创建骑车示例。点击时间线定位源码，拖动进度条看单帧，点击试播生成 360p 视频。导出先检查字幕、素材和配音长度，可定位到有问题的源文件行，再生成 MP4、SRT 和渲染报告。工作台在本机运行，两个示例无需模型、GPU 或 API Key。
 
 在 Windows PowerShell 中用 `.venv\Scripts\Activate.ps1` 激活环境。也可直接安装 `pip install -r requirements.txt` 后执行 `python app.py`，所有 `videomd` 命令均可写成 `python -m videomd`。
 
@@ -46,7 +46,7 @@ videomd studio movie.video.md
 ```
 
 ```bash
-videomd check hello.video.md
+videomd check hello.video.md --height 720
 videomd compile hello.video.md > film.json
 videomd render hello.video.md -o hello.mp4
 ```
@@ -59,13 +59,13 @@ videomd render hello.video.md -o hello.mp4
 | --- | --- |
 | 纯文本快速分段 | `videomd draft story.txt > story.video.md` |
 | 编写动态图表 | `python examples/program.py > chart.video.md` |
-| 让模型先给出修改建议 | `videomd ai movie.video.md "把 bike 延长到 6 秒"` |
+| 让模型生成一份可审查的补丁 | `videomd ai movie.video.md "把 bike 延长到 6 秒" --save-patch changes.json` |
 | 将 JSON 重新生成 Markdown | `videomd format film.json > roundtrip.video.md` |
 | 按镜头 ID 应用修改 | `videomd patch movie.video.md changes.json --apply` |
 | 连接 Coding Agent | `pip install -e '.[agent]'` 后启动 `videomd mcp` |
 | 桌面窗口（可选） | `pip install -e '.[desktop]'` 后启动 `videomd studio movie.video.md --desktop` |
 
-模型只在显式操作时调用。配音、生成图片和自然语言修改需要另行配置，详见[使用手册](docs/guide.md)。默认的 `draft` 为本地分段和标题卡，示例中的骑车动画是手写的程序化场景。
+先审查模型返回的差异和预计受影响的镜头，再应用同一份 JSON 补丁；应用不会再次调用模型。工作台可并排比较修改前后的镜头中间帧。模型只在显式操作时调用。配音、生成图片和自然语言修改需要另行配置，详见[使用手册](docs/guide.md)。默认的 `draft` 为本地分段和标题卡，示例中的骑车动画是手写的程序化场景。
 
 ## Docker
 

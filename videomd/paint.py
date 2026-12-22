@@ -42,6 +42,15 @@ def ease(t):
     return 1 - (1 - min(1, max(0, t)))**3
 
 
+MAX_CAPTION_LINES = 3
+MAX_CODE_LINES = 12
+
+
+def caption_layout(text, size):
+    n = max(8, int(size[0] / (32 * (min(size) / 720)) * .90))
+    return [text[i:i+n] for i in range(0, len(text), n)]
+
+
 class Canvas:
     def __init__(self, image):
         self.image = image
@@ -61,9 +70,8 @@ class Canvas:
     def caption(self, s):
         if not s:
             return
-        n = max(8, int(self.w / (32*self.u)*.90))
-        lines = [s[i:i+n] for i in range(0, len(s), n)]
-        if len(lines) > 3:
+        lines = caption_layout(s, (self.w, self.h))
+        if len(lines) > MAX_CAPTION_LINES:
             raise ValueError("字幕超过三行，请拆分镜头")
         for i, line in enumerate(reversed(lines)):
             y = self.h*.916 - i*43*self.u
@@ -228,7 +236,7 @@ def graphic(c, s, p):
             d.rounded_rectangle((w*.30,h*y-13*u,w*x+2,h*y+13*u),5*u,accent)
             c.text(.82,y,val,27,width=.14)
     if s.visual == "code":
-        if len(lines)>12:
+        if len(lines)>MAX_CODE_LINES:
             raise ValueError("每个代码镜头最多显示 12 行")
         n = min(len(lines), 1+int(len(lines)*p*1.4))
         for i, line in enumerate(lines[:n]):

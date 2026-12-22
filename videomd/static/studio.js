@@ -56,7 +56,8 @@ function lines(){
 }
 doc.onscroll=()=>$('nums').scrollTop=doc.scrollTop;
 function modified(){
-  stopMovie(); lines(); info=null; generation++;
+  stopMovie(); lines(); info=null; generation++; previewId++;
+  if(!job)notice('正在检查语法…');
   $('saveState').textContent=project.text===source()?'已保存':'● 未保存';
   clearTimeout(timer);timer=setTimeout(refresh,260);
 }
@@ -100,8 +101,11 @@ async function refresh(){
 }
 function focusShot(i){
   if(!info)return;
-  const n=info.lines[i]-1;
-  const start=source().split('\n').slice(0,n).join('\n').length+1;
+  focusLine(info.lines[i]);
+}
+function focusLine(line){
+  const n=line-1;
+  const start=n?source().split('\n').slice(0,n).join('\n').length+1:0;
   doc.focus();doc.setSelectionRange(start,start);
   doc.scrollTop=Math.max(0,n*parseFloat(getComputedStyle(doc).lineHeight)-24);
 }
@@ -118,7 +122,13 @@ async function move(n,jump=false){
   [...$('track').children].forEach((b,i)=>b.classList.toggle('active',i===idx));
   if(jump)$('track').children[idx]?.scrollIntoView({block:'nearest',inline:'nearest'});
   const id=++previewId;
-  const url=await api('preview',{text:source(),index:idx,p:(n-slot.start)/(slot.frames-1)});
+  let url;
+  try{
+    url=await api('preview',{text:source(),index:idx,p:(n-slot.start)/(slot.frames-1)});
+  }catch(e){
+    if(id===previewId)report(e);
+    return;
+  }
   if(id!==previewId){URL.revokeObjectURL(url);return}
   URL.revokeObjectURL($('view').src);$('view').src=url;
 }
@@ -147,7 +157,39 @@ $('download').onclick=()=>download(project.name,source());
 $('spec').onclick=e=>{e.preventDefault();download('film.json',JSON.stringify(requireInfo().film,null,2))};
 function review(proposal,before){
   dialog('检查变更');
-  add('pre',proposal.diff || proposal.text);
+  add('pre',proposal.diff || (proposal.edit?'没有源文件变化':proposal.text));
+  if(proposal.impact){
+    const {rerender,reusable,audio_changed}=proposal.impact;
+    add('p','预计重新绘制：'+(rerender.join('、')||'无')+
+      '。已有缓存时可复用：'+(reusable.join('、')||'无')+'。分辨率和素材不变时适用。');
+    if(audio_changed.length)add('p','配音轨变更：'+audio_changed.join('、')+'。导出仍会重新混音。');
+    if(rerender.length){
+      const indices=new Map(requireInfo().film.shots.map((s,i)=>[s.id,i]));
+      const select=add('select');
+      select.setAttribute('aria-label','对比镜头');
+      for(const id of rerender)select.add(new Option(id,id));
+      const pair=add('div');pair.className='preview-pair';
+      action('对比镜头中间帧',async()=>{
+        if(source()!==before)throw Error('草稿已变化，请重新生成');
+        const index=indices.get(select.value);
+        pair.replaceChildren();
+        await Promise.all([[before,'修改前'],[proposal.text,'修改后']].map(async ([text,label])=>{
+          const panel=document.createElement('div');
+          const title=document.createElement('p');title.textContent=label;panel.append(title);pair.append(panel);
+          try{
+            const url=await api('preview',{text,index,p:.5,small:true});
+            if(!panel.isConnected){URL.revokeObjectURL(url);return}
+            const img=new Image();img.alt=label;
+            img.onload=img.onerror=()=>URL.revokeObjectURL(url);
+            img.src=url;panel.append(img);
+          }catch(e){
+            const message=document.createElement('p');message.className='bad';message.textContent=e.message;
+            panel.append(message);
+          }
+        }));
+      });
+    }
+  }
   action('应用到草稿',()=>{
     if(source()!==before)throw Error('草稿已变化，请重新生成');
     return replace(proposal.text);
@@ -233,7 +275,7 @@ $('agent').onclick=()=>{
   }
 };
 $('help').onclick=()=>{
-  dialog('Video Markdown 3');
+  dialog('Video Markdown 3.1');
   add('pre','# 片名\n@aspect 16:9\n@fps 24\n@music dawn\n\n## 标题 {#hello}\n@duration 4s\n@visual title\n\n一行副标题\n\n> 字幕和旁白');
   add('p','画面可选 title、ride、code、bars、flow、image、video。图表每行写名称和数值，流程图每行写一个节点。素材可用“导入素材”添加。');
   add('p','配音使用 @audio assets/voice.wav 或 @voice zh-CN-XiaoyiNeural。在线语音需在导出时授权。');
@@ -279,7 +321,29 @@ $('export').onclick=()=>{
   for(const h of [720,1080,480,360])select.add(new Option(h+'p · '+film.aspect,h));
   add('p','按编辑区当前版本生成 MP4、SRT 和渲染报告。输出保存在工程的 exports 目录。');
   const tts=film.shots.some(s=>s.voice)?input('允许发送旁白到 Edge TTS','','checkbox'):null;
-  action('开始渲染',()=>render(Number(select.value),Boolean(tts?.checked)),true);
+  if(tts)add('p','预检不联网；在线配音的实际长度会在导出时核对。');
+  const checks=add('div');
+  action('检查并导出',async()=>{
+    const text=source(),height=Number(select.value),allow=Boolean(tts?.checked);
+    checks.textContent='正在检查字幕和本地素材…';
+    const result=await api('check',{text,height,tts:allow});
+    if(!modal.open||!checks.isConnected)return;
+    if(text!==source()||height!==Number(select.value)||allow!==Boolean(tts?.checked)){
+      checks.textContent='设置已变化，请重新检查。';return;
+    }
+    checks.replaceChildren();
+    for(const issue of result.issues){
+      const p=document.createElement('p');
+      p.className=issue.severity==='error'?'bad':'';
+      p.textContent=(issue.line?'第 '+issue.line+' 行 · ':'')+(issue.shot?'#'+issue.shot+' · ':'')+issue.message;
+      if(issue.line){
+        const button=document.createElement('button');button.textContent='定位';
+        button.onclick=()=>{modal.close();focusLine(issue.line)};p.append(' ',button);
+      }
+      checks.append(p);
+    }
+    if(result.valid)await render(height,allow);
+  },true);
 };
 (async()=>{
   project=await api('load');$('name').textContent=project.name;await replace(project.text);

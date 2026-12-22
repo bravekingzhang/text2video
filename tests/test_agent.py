@@ -33,3 +33,4 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                 reply = await client.call_tool("video_patch", {"markdown":text,"edit":edit})
                 self.assertFalse(reply.isError)
                 self.assertIn("+> 上学了。",reply.structuredContent["diff"])
+                self.assertEqual(reply.structuredContent["impact"]["rerender"], ["bike"])
